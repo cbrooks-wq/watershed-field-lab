@@ -199,20 +199,50 @@ function carbon(model) {
   control.addEventListener('input',update);
   update();
 }
+function normalizeMrna(value) {
+  // Remove optional direction labels and common separators used when writing codons.
+  return value.toUpperCase().trim()
+    .replace(/^5\s*['′’]?\s*[:→-]?\s*/, '')
+    .replace(/\s*[:→-]?\s*3\s*['′’]?$/, '')
+    .replace(/[\s,./|:→–—-]+/g, '');
+}
+
 function genes(model) {
-  model.innerHTML = '<label for="template">DNA template</label><select id="template"><option value="TAG GGA">3′–TAG GGA–5′</option><option value="TAG GGT">3′–TAG GGT–5′ (variant)</option></select><form id="transcribe"><label for="rna">Your mRNA, written 5′ to 3′</label><input id="rna" type="text" required maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter two codons"><button>Transcribe and translate</button></form><p id="translation" class="result" role="status" hidden></p>';
+  model.innerHTML = `
+    <label for="template">DNA template</label>
+    <select id="template">
+      <option value="TAG GGA">3′–TAG GGA–5′</option>
+      <option value="TAG GGT">3′–TAG GGT–5′ (variant)</option>
+    </select>
+    <form id="transcribe">
+      <label for="rna">Your mRNA, written 5′ to 3′</label>
+      <p id="rna-format">Enter the six RNA bases in order. For example, <strong>GCU UUU</strong> or <strong>GCUUUU</strong> shows the format. Lowercase, separators, and optional 5′/3′ labels are accepted. Use U instead of T. The model will show the amino acids after it checks your mRNA.</p>
+      <input id="rna" type="text" required aria-describedby="rna-format" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter two RNA codons">
+      <button>Transcribe and translate</button>
+    </form>
+    <p id="translation" class="result" role="status" hidden></p>`;
   const template = model.querySelector('select');
   const rna = model.querySelector('input');
   const output = model.querySelector('#translation');
+  const bases = {A:'U', T:'A', G:'C', C:'G'};
+  const aminoAcids = {AUC:'isoleucine', CCU:'proline', CCA:'proline'};
   template.addEventListener('change', () => { output.hidden = true; rna.value = ''; });
   model.querySelector('form').addEventListener('submit', event => {
     event.preventDefault();
-    const bases = {A:'U',T:'A',G:'C',C:'G'};
-    const codons = template.value.split(' ').map(triplet => [...triplet].map(base=>bases[base]).join(''));
+    const answer = normalizeMrna(rna.value);
+    const codons = template.value.split(' ').map(triplet => [...triplet].map(base => bases[base]).join(''));
     output.hidden = false;
-    output.textContent = rna.value.toUpperCase().replace(/\s/g,'') === codons.join('')
-      ? `Correct: 5′–${codons.join(' ')}–3′. Translation: isoleucine → proline.`
-      : 'Compare each base pair: A→U, T→A, G→C, and C→G. Try again.';
+    if (answer.includes('T')) {
+      output.textContent = 'This box takes mRNA. Use U, the RNA base that replaces T.';
+    } else if (!/^[ACGU]{6}$/.test(answer)) {
+      output.textContent = 'Enter exactly six RNA bases using A, C, G, and U. Spaces between codons are optional.';
+    } else if (answer === codons.join('')) {
+      output.textContent = `Correct: 5′–${codons.join(' ')}–3′. Translation: ${codons.map(codon => aminoAcids[codon]).join(' → ')}.`;
+    } else {
+      const offset = answer.slice(0, 3) === codons[0] ? 3 : 0;
+      const dna = template.value.split(' ')[offset / 3];
+      output.textContent = `Check codon ${offset / 3 + 1} against the DNA template triplet ${dna}. Pair T with A, A with U, G with C, and C with G.`;
+    }
   });
 }
 function cross(model) {
